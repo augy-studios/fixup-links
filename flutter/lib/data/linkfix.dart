@@ -103,6 +103,11 @@ const platformTrackers = <String, Set<String>>{
   'bsky.app': {'ref_src', 'ref_url'},
   'eightfold.ai': {'domain', 'hl'},
   'community.samsung.com': {'src'},
+  // Netflix share links outside the title and watch pages, which drop their whole query.
+  'netflix.com': {
+    's', 'trkid', 'trackid', 'sharetype', 'shareuuid', 'trg',
+    'unifiedentityidencoded', 'vlang', 'clip', 'tctx',
+  },
 };
 
 /// Platform trackers matched by shape, for keys a platform rotates faster than a list keeps up.
@@ -111,20 +116,24 @@ final platformTrackerPatterns = <String, RegExp>{
   'instagram.com': RegExp(r'^(?!next$)[a-z]{4}$'),
 };
 
-/// Workday job postings: the whole query string goes, on /job/ pages only.
-const stripAllParameterHosts = ['myworkdayjobs.com', 'myworkdaysite.com'];
-const stripAllParameterPath = '/job/';
+/// Hosts whose listed pages lose their whole query string, each with the path segments that
+/// qualify: Workday job postings (/job/ only; the search listing keeps its facets) and Netflix
+/// title and watch pages (the share sheet's s, trkid, shareType, shareUuid, ... all go; the id is
+/// in the path).
+const stripAllParameterRules = <String, List<String>>{
+  'myworkdayjobs.com': ['/job/'],
+  'myworkdaysite.com': ['/job/'],
+  'netflix.com': ['/title/', '/watch/'],
+};
 
-/// Whether a Workday job page's whole query string goes (script.js's stripsAllParameters).
+/// Whether a page's whole query string goes (script.js's stripsAllParameters).
 bool stripsAllParameters(String hostname, String pathname) {
-  var onStripAllHost = false;
-  for (final stripHost in stripAllParameterHosts) {
-    if (hostname == stripHost || hostname.endsWith('.$stripHost')) {
-      onStripAllHost = true;
-      break;
+  for (final rule in stripAllParameterRules.entries) {
+    if (hostname == rule.key || hostname.endsWith('.${rule.key}')) {
+      return rule.value.any(pathname.contains);
     }
   }
-  return onStripAllHost && pathname.contains(stripAllParameterPath);
+  return false;
 }
 
 /// The Mastodon instances FxMastodon covers.
@@ -297,6 +306,7 @@ const _platformNames = <String, String>{
   'myworkdaysite.com': 'Workday',
   'eightfold.ai': 'Eightfold',
   'community.samsung.com': 'Samsung Community',
+  'netflix.com': 'Netflix',
 };
 
 /// script.js's detectPlatform: the platform's name for a host (or one of its subdomains), or null.

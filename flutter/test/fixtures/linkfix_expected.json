@@ -380,16 +380,35 @@
    ],
    "community.samsung.com": [
     "src"
+   ],
+   "netflix.com": [
+    "s",
+    "trkid",
+    "trackid",
+    "sharetype",
+    "shareuuid",
+    "trg",
+    "unifiedentityidencoded",
+    "vlang",
+    "clip",
+    "tctx"
    ]
   },
   "patterns": {
    "instagram.com": "^(?!next$)[a-z]{4}$"
   },
-  "stripAllHosts": [
-   "myworkdayjobs.com",
-   "myworkdaysite.com"
-  ],
-  "stripAllPath": "/job/",
+  "stripAll": {
+   "myworkdayjobs.com": [
+    "/job/"
+   ],
+   "myworkdaysite.com": [
+    "/job/"
+   ],
+   "netflix.com": [
+    "/title/",
+    "/watch/"
+   ]
+  },
   "mastodon": [
    "mastodon.social",
    "mstdn.jp",
@@ -1221,6 +1240,71 @@
    "input": "https://company.wd5.myworkdayjobs.com/en-US/External?timeType=1",
    "cleaned": "https://company.wd5.myworkdayjobs.com/en-US/External?timeType=1",
    "platform": "Workday",
+   "wasConverted": false,
+   "changes": [
+    {
+     "type": "clean",
+     "label": "URL was already clean"
+    }
+   ]
+  },
+  {
+   "input": "https://www.netflix.com/us/title/82044873?s=a&trkid=13747225&shareType=Title&shareUuid=b0b747c0-b090-4102-83cb-efdfe0d06d35&trg=cp&unifiedEntityIdEncoded=Video%3A82044873&vlang=en&clip=83124009",
+   "cleaned": "https://www.netflix.com/us/title/82044873",
+   "platform": "Netflix",
+   "wasConverted": false,
+   "changes": [
+    {
+     "type": "trackers",
+     "label": "Removed 8 trackers",
+     "params": [
+      "s",
+      "trkid",
+      "shareType",
+      "shareUuid",
+      "trg",
+      "unifiedEntityIdEncoded",
+      "vlang",
+      "clip"
+     ]
+    }
+   ]
+  },
+  {
+   "input": "https://www.netflix.com/watch/82044873?trackId=255824129&tctx=0%2C0%2Cabc",
+   "cleaned": "https://www.netflix.com/watch/82044873",
+   "platform": "Netflix",
+   "wasConverted": false,
+   "changes": [
+    {
+     "type": "trackers",
+     "label": "Removed 2 trackers",
+     "params": [
+      "trackId",
+      "tctx"
+     ]
+    }
+   ]
+  },
+  {
+   "input": "https://www.netflix.com/browse?jbv=82044873&trkid=13747225",
+   "cleaned": "https://www.netflix.com/browse?jbv=82044873",
+   "platform": "Netflix",
+   "wasConverted": false,
+   "changes": [
+    {
+     "type": "trackers",
+     "label": "Removed 1 tracker",
+     "params": [
+      "trkid"
+     ]
+    }
+   ]
+  },
+  {
+   "input": "https://www.netflix.com/search?q=wednesday",
+   "cleaned": "https://www.netflix.com/search?q=wednesday",
+   "platform": "Netflix",
    "wasConverted": false,
    "changes": [
     {

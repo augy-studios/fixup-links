@@ -66,7 +66,7 @@ globalThis.__linkFixer = {
   TRACKER_PREFIXES, UNIVERSAL_TRACKERS: [...UNIVERSAL_TRACKERS],
   PLATFORM_TRACKERS: toPlainPlatformTrackers(),
   PLATFORM_TRACKER_PATTERNS: toPlainPlatformPatterns(),
-  STRIP_ALL_PARAMETER_HOSTS, STRIP_ALL_PARAMETER_PATH, MASTODON_INSTANCES,
+  STRIP_ALL_PARAMETER_RULES, MASTODON_INSTANCES,
   CONVERTERS: converterNames(),
 };`;
 vm.runInContext(`${source}\n${exportCode}`, sandbox);
@@ -111,8 +111,7 @@ const output = {
     universal: linkFixer.UNIVERSAL_TRACKERS,
     platform: linkFixer.PLATFORM_TRACKERS,
     patterns: linkFixer.PLATFORM_TRACKER_PATTERNS,
-    stripAllHosts: linkFixer.STRIP_ALL_PARAMETER_HOSTS,
-    stripAllPath: linkFixer.STRIP_ALL_PARAMETER_PATH,
+    stripAll: linkFixer.STRIP_ALL_PARAMETER_RULES,
     mastodon: linkFixer.MASTODON_INSTANCES,
     converters: linkFixer.CONVERTERS,
   },

@@ -23,8 +23,7 @@ void main() {
     for (final hostPattern in patterns.entries) {
       expect(platformTrackerPatterns[hostPattern.key]!.pattern, hostPattern.value, reason: hostPattern.key);
     }
-    expect(stripAllParameterHosts, lists['stripAllHosts']);
-    expect(stripAllParameterPath, lists['stripAllPath']);
+    expect(stripAllParameterRules, lists['stripAll']);
     expect(mastodonInstances, lists['mastodon']);
     expect(converterNames, lists['converters']);
   });

@@ -73,7 +73,12 @@ facets the sharer had selected (`timeType`, `locationCountry`, and
 `jobFamilyGroup` repeated once per checked box, with tenant-defined names no
 fixed list can track), and the posting is addressed by its path alone. The
 search listing above those pages is left untouched, since there the same
-params are the search. Eightfold career sites
+params are the search. Netflix title and watch pages
+(`netflix.com/<country>/title/<id>`, `netflix.com/watch/<id>`) drop their
+query string too: the share sheet's `s`, `trkid`, `shareType`, `shareUuid`,
+`trg`, `unifiedEntityIdEncoded`, `vlang` and `clip` are all share tracking, and
+the title id is in the path (`/browse?jbv=` and `/search?q=` keep theirs, since
+there the query picks the title or is the search). Eightfold career sites
 (`<tenant>.eightfold.ai/careers/job/<id>`) lose the `domain` and `hl` params
 they append: the subdomain already names the tenant and the locale is just UI
 chrome. Samsung Community forum posts (`r1.community.samsung.com` and the

@@ -15,3 +15,6 @@ keystore.properties
 # The 1.0.x Capacitor app, retired in 1.1.0 for flutter/: what's left of it on disk (its key,
 # google-services.json, node_modules, builds) stays out of git.
 /android/
+
+# Gradle's problems report, written into flutter/android/build/ by each Android build.
+problems-report.html

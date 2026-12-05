@@ -161,6 +161,12 @@ const PLATFORM_TRACKERS = {
     'community.samsung.com': new Set([
         'src',
     ]),
+    // Netflix share links outside the title and watch pages (which drop their
+    // whole query, see STRIP_ALL_PARAMETER_RULES), e.g. /browse?jbv=<id>&trkid=...
+    'netflix.com': new Set([
+        's', 'trkid', 'trackid', 'sharetype', 'shareuuid', 'trg',
+        'unifiedentityidencoded', 'vlang', 'clip', 'tctx',
+    ]),
 };
 
 // Platform trackers matched by shape instead of by name, for keys a platform
@@ -174,21 +180,38 @@ const PLATFORM_TRACKER_PATTERNS = {
 };
 
 // ===== FULL QUERY-STRIP HOSTS =====
+// Hosts whose pages are addressed entirely by their path, so on the listed
+// pages the whole query string goes. Each host maps to the path segments that
+// qualify; the rest of the site keeps its query.
+//
 // Workday job postings (<tenant>.wdN.myworkdayjobs.com/<locale>/<site>/job/...,
 // plus the myworkdaysite.com variant) carry whatever search facets the sharer
 // happened to have selected - timeType, locationCountry, and jobFamilyGroup
 // repeated once per checked box - and the facet names are defined per tenant,
-// so no fixed list keeps up with them. The posting is addressed entirely by its
-// path, so the whole query string goes. Only /job/ pages qualify: on the search
+// so no fixed list keeps up with them. Only /job/ pages qualify: on the search
 // listing above them those same params ARE the search.
-const STRIP_ALL_PARAMETER_HOSTS = ['myworkdayjobs.com', 'myworkdaysite.com'];
-const STRIP_ALL_PARAMETER_PATH = '/job/';
+//
+// Netflix title and watch pages (netflix.com/<country>/title/<id>,
+// netflix.com/watch/<id>) come out of the app's share sheet with a pile of
+// share and tracking params - s, trkid, shareType, shareUuid, trg,
+// unifiedEntityIdEncoded, vlang, clip, trackId, tctx - and the title id in the
+// path is all the link needs. /browse?jbv=<id> and /search?q= are left alone:
+// there the query picks the title or holds the search.
+const STRIP_ALL_PARAMETER_RULES = {
+    'myworkdayjobs.com': ['/job/'],
+    'myworkdaysite.com': ['/job/'],
+    'netflix.com': ['/title/', '/watch/'],
+};
 
 function stripsAllParameters(hostname, pathname) {
-    const isStripAllHost = STRIP_ALL_PARAMETER_HOSTS.some(function (stripHost) {
-        return hostname === stripHost || hostname.endsWith('.' + stripHost);
-    });
-    return isStripAllHost && pathname.includes(STRIP_ALL_PARAMETER_PATH);
+    for (const [stripHost, stripPaths] of Object.entries(STRIP_ALL_PARAMETER_RULES)) {
+        if (hostname === stripHost || hostname.endsWith('.' + stripHost)) {
+            return stripPaths.some(function (stripPath) {
+                return pathname.includes(stripPath);
+            });
+        }
+    }
+    return false;
 }
 
 // Mastodon has no single hostname, so instances have to be enumerated. This is
@@ -648,6 +671,7 @@ function detectPlatform(hostname) {
         'myworkdaysite.com': 'Workday',
         'eightfold.ai': 'Eightfold',
         'community.samsung.com': 'Samsung Community',
+        'netflix.com': 'Netflix',
     };
     for (const [platformHost, platformName] of Object.entries(platformNames)) {
         if (hostname === platformHost || hostname.endsWith('.' + platformHost)) {

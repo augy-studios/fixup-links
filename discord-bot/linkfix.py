@@ -114,6 +114,10 @@ PLATFORM_TRACKERS = {
     # r1.community.samsung.com) tags shared posts with src=ShareByUserCM.
     # Scoped to the forums: src is too generic a name to strip everywhere.
     'community.samsung.com': {'src'},
+    # Netflix share links outside the title and watch pages (which drop their
+    # whole query, see STRIP_ALL_PARAMETER_RULES), e.g. /browse?jbv=<id>&trkid=...
+    'netflix.com': {'s', 'trkid', 'trackid', 'sharetype', 'shareuuid', 'trg',
+                    'unifiedentityidencoded', 'vlang', 'clip', 'tctx'},
 }
 
 # Platform trackers matched by shape instead of by name, for keys a platform
@@ -127,15 +131,28 @@ PLATFORM_TRACKER_PATTERNS = {
 }
 
 # ===== FULL QUERY-STRIP HOSTS =====
+# Hosts whose pages are addressed entirely by their path, so on the listed
+# pages the whole query string goes. Each host maps to the path segments that
+# qualify; the rest of the site keeps its query.
+#
 # Workday job postings (<tenant>.wdN.myworkdayjobs.com/<locale>/<site>/job/...,
 # plus the myworkdaysite.com variant) carry whatever search facets the sharer
 # happened to have selected - timeType, locationCountry, and jobFamilyGroup
 # repeated once per checked box - and the facet names are defined per tenant,
-# so no fixed list keeps up with them. The posting is addressed entirely by its
-# path, so the whole query string goes. Only /job/ pages qualify: on the search
+# so no fixed list keeps up with them. Only /job/ pages qualify: on the search
 # listing above them those same params ARE the search.
-STRIP_ALL_PARAMETER_HOSTS = ('myworkdayjobs.com', 'myworkdaysite.com')
-STRIP_ALL_PARAMETER_PATH = '/job/'
+#
+# Netflix title and watch pages (netflix.com/<country>/title/<id>,
+# netflix.com/watch/<id>) come out of the app's share sheet with a pile of
+# share and tracking params - s, trkid, shareType, shareUuid, trg,
+# unifiedEntityIdEncoded, vlang, clip, trackId, tctx - and the title id in the
+# path is all the link needs. /browse?jbv=<id> and /search?q= are left alone:
+# there the query picks the title or holds the search.
+STRIP_ALL_PARAMETER_RULES = {
+    'myworkdayjobs.com': ('/job/',),
+    'myworkdaysite.com': ('/job/',),
+    'netflix.com': ('/title/', '/watch/'),
+}
 
 PLATFORM_LABELS = {
     'twitter.com': 'X / Twitter', 'x.com': 'X / Twitter',
@@ -153,6 +170,7 @@ PLATFORM_LABELS = {
     'myworkdayjobs.com': 'Workday', 'myworkdaysite.com': 'Workday',
     'eightfold.ai': 'Eightfold',
     'community.samsung.com': 'Samsung Community',
+    'netflix.com': 'Netflix',
 }
 
 # Mastodon has no single hostname, so instances have to be enumerated. This is
@@ -245,11 +263,9 @@ def _match_host(hostname: str, key: str) -> bool:
 
 
 def _strips_all_parameters(hostname: str, path: str) -> bool:
-    if STRIP_ALL_PARAMETER_PATH not in path:
-        return False
-    for strip_host in STRIP_ALL_PARAMETER_HOSTS:
+    for strip_host, strip_paths in STRIP_ALL_PARAMETER_RULES.items():
         if _match_host(hostname, strip_host):
-            return True
+            return any(strip_path in path for strip_path in strip_paths)
     return False
 
 
