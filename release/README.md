@@ -79,11 +79,15 @@ last `android-v` version, with a link to it.
 - **Android, within about 10 minutes**, for everyone else: a bar at the top of the app next time
   it's opened, read through `main-site/api/app-release.js`, which skips drafts, pre-releases,
   tags that don't start `android-v`, and releases whose APK hasn't finished uploading.
-- **Android, any time**, from the Edge Tray's **Check for app updates**, which opens the updates
-  page: every version's notes, newest first.
+- **Android, any time**, from the Edge Tray's **Updates**, which opens the updates page: every
+  version's notes, newest first, and **Notify me about new versions**, the same setting as the
+  bell's.
 - **The desktop apps**, once the workflow has attached their files: they check soon after they start,
   every hour, and on waking from sleep, then download it and offer to restart into it.
-- **Google Play**: Play updates the Play build itself, once you roll the AAB out there.
+- **Google Play**: Play updates the Play build itself, once you roll the AAB out there. Its update
+  bar and updates page say a new version is out from GitHub, and **Update on Google Play** opens
+  the Play Store. With **Notify me about new versions** on, it checks GitHub's releases once a day
+  (`ReleaseCheckWorker.java`) and says so once per version.
 
 **Update** on Android downloads the APK inside the app, checks it against GitHub's checksum, and
 hands it to Android's installer (`UpdateActivity.java`).

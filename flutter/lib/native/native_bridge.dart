@@ -44,10 +44,11 @@ abstract class NativeHost {
   List<String> get features;
 }
 
-/// A Google Play build (build-apk.ps1 -Aab): Play updates it, so it has no updater of its own
-/// (android/app/src/play/AndroidManifest.xml).
+/// A Google Play build (build-apk.ps1 -Aab): Play updates it, so its updates page sends you to Play
+/// rather than installing anything (UpdateActivity's BuildConfig.PLAY), and its "New versions of
+/// the app" checks GitHub once a day rather than taking the server's push (ReleaseCheckWorker,
+/// 1.2.1).
 const playBuild = bool.fromEnvironment('FIXUP_PLAY');
-const _notOnPlay = {'update', 'checkupdate'};
 
 /// The bridge itself: calls to the plugins, their events, and what this build and device can do.
 class Native {
@@ -105,9 +106,6 @@ class Native {
 
   /// What this build and device can do, as FixupPlugin.info (or the desktop's host) lists it.
   static bool has(String feature) {
-    if (playBuild && _notOnPlay.contains(feature)) {
-      return false;
-    }
     final features = _info?['features'] as List?;
     if (features == null) {
       return false;

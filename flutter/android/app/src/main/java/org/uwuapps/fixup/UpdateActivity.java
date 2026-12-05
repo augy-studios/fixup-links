@@ -1,11 +1,11 @@
 /*
  * The updates page: updates the app to its newest release on GitHub, and shows what's new in every
  * release. Opened by the app's update bar (flutter/lib/features/update/update_bar.dart) when
- * main-site/api/app-release.js names a newer version than this one, by the Edge Tray's "Check for
- * app updates" (org.uwuapps.fixup://update/check, CHECK: it looks first, says if this is the
- * newest version, and asks before downloading one that isn't), and by a tapped "new version is
- * out" notification (MainActivity: a check naming the version the push was about, VERSION, so the
- * release just published is looked up past the site's few minutes of cache).
+ * main-site/api/app-release.js names a newer version than this one, by the Edge Tray's Updates
+ * (org.uwuapps.fixup://update/check, CHECK: it looks first, says if this is the newest version,
+ * and asks before downloading one that isn't), and by a tapped "new version is out" notification
+ * (MainActivity, or ReleaseCheckWorker on Google Play: a check naming the version it was about,
+ * VERSION, so the release just published is looked up past the site's few minutes of cache).
  *
  * It downloads the APK, checks it, and hands it to Android's own installer, which asks "Do you
  * want to update this app?" as for any APK. Checks before anything is installed:
@@ -31,11 +31,23 @@
  * release notes as written), as cards by heading. The release you'd get opens by itself, or the
  * one installed when there's nothing newer.
  *
- * As sgbus-timings' updater, from which it's taken. Not in the Google Play build, which Play
- * updates (src/play/AndroidManifest.xml).
+ * Under the status, "Notify me about new versions" (NewVersions), the same setting as the Edge
+ * Tray bell's "New versions of the app": a push from the server on GitHub's APK, a daily check of
+ * GitHub's releases on Google Play. Turning it on asks for Android's notification permission
+ * first (13 and later).
+ *
+ * The Google Play build (build-apk.ps1 -Aab, BuildConfig.PLAY) has the same page and changelog
+ * (1.2.1), but never downloads or installs anything, as Play doesn't allow an app to update
+ * itself: a newer version brings Update on Google Play, which opens the app's page in the Play
+ * Store, and the newest one Google Play, for the same page. Its manifest (app/src/play/) drops
+ * REQUEST_INSTALL_PACKAGES and InstallStatus, and as PLAY is a constant, R8 drops the downloader
+ * and installer.
+ *
+ * As sgbus-timings' updater, from which it's taken.
  */
 package org.uwuapps.fixup;
 
+import android.Manifest;
 import android.app.Activity;
 import android.app.PendingIntent;
 import android.content.ActivityNotFoundException;
@@ -67,7 +79,10 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.activity.EdgeToEdge;
+import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
 import androidx.core.graphics.ColorUtils;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -78,6 +93,7 @@ import com.google.android.material.button.MaterialButton;
 import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.color.DynamicColors;
 import com.google.android.material.color.MaterialColors;
+import com.google.android.material.materialswitch.MaterialSwitch;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -126,6 +142,11 @@ public class UpdateActivity extends AppCompatActivity {
 
     // Where the releases are listed, for the changelog's GitHub button with nothing to read.
     private static final String RELEASES_PAGE = "https://github.com/augy-studios/fixup-links/releases";
+    // A Google Play build: Play updates it, so this page sends you there (openPlay).
+    private static final boolean PLAY = BuildConfig.PLAY;
+    private static final String PLAY_STORE = "com.android.vending";
+    // Android's notification permission, asked for by the switch (13 and later).
+    private static final int ASK_NOTIFICATIONS = 1;
     // Debuggable builds only, never a release: a file in this app's cache to read the release
     // from instead of the site, and a version to be, so each step of the page can be seen on an
     // emulator (android/README.md, "The updater's page").
@@ -148,6 +169,10 @@ public class UpdateActivity extends AppCompatActivity {
     private MaterialButton secondaryButton;
     private LinearLayout contentLayout;
     private LinearLayout releasesLayout;
+    private MaterialSwitch notifySwitch;
+    private TextView notifyProblem;
+    // The switch moved by the page itself, not by you.
+    private boolean settingSwitch;
     // The newest releases and what's new in each, newest first, once read: drawn as the
     // changelog. Empty from a site from before they were sent.
     private volatile List<Notes> releaseHistory = Collections.emptyList();
@@ -182,15 +207,22 @@ public class UpdateActivity extends AppCompatActivity {
 
     // A check for the version a tapped notification named (MainActivity).
     static void check(Context context, String version) {
+        Intent intent = checkIntent(context, version);
+        if (context instanceof Activity) {
+            intent.removeFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        }
+        context.startActivity(intent);
+    }
+
+    // The page, checking for the version named, from outside an activity: a notification.
+    static Intent checkIntent(Context context, String version) {
         Intent intent = new Intent(context, UpdateActivity.class)
-                .setData(Uri.parse("org.uwuapps.fixup://update" + CHECK));
+                .setData(Uri.parse("org.uwuapps.fixup://update" + CHECK))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         if (version != null && version.matches("\\d+(\\.\\d+)*")) {
             intent.putExtra(EXTRA_VERSION, version);
         }
-        if (!(context instanceof Activity)) {
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        }
-        context.startActivity(intent);
+        return intent;
     }
 
     @Override
@@ -215,6 +247,12 @@ public class UpdateActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        // Back from Android's settings, perhaps with notifications turned on or off there.
+        showNotifySetting();
+        // On Google Play nothing's installed here, so there's nothing to come back to.
+        if (PLAY) {
+            return;
+        }
         // Back from "Install unknown apps".
         if (askedToAllow && workThread == null) {
             askedToAllow = false;
@@ -276,8 +314,8 @@ public class UpdateActivity extends AppCompatActivity {
         installing = false;
         mainHandler.removeCallbacks(noAnswerCheck);
         problem("Update blocked", capitalised(which()) + " didn't install. Samsung's Auto Blocker probably stopped it: it "
-                + "only lets apps from the Play Store or Galaxy Store install, even with SG Bus "
-                + "Timings allowed to install apps.\n\nTurn it off in Settings > Security and "
+                + "only lets apps from the Play Store or Galaxy Store install, even with "
+                + "uwuFix allowed to install apps.\n\nTurn it off in Settings > Security and "
                 + "privacy > Auto Blocker, then come back and tap Try again. It switches itself "
                 + "back on after 30 minutes if \"Turn on automatically\" is on; if not, turn it "
                 + "back on there once you've updated.",
@@ -359,11 +397,30 @@ public class UpdateActivity extends AppCompatActivity {
                 }
                 if (release == null) {
                     runWhileShowing(() -> {
-                        show("You're up to date", null,
-                                "GitHub", R.drawable.update_ic_github, () -> {
-                                    browse(pageOf(installedVersion()));
-                                },
-                                "Close", this::finish);
+                        if (PLAY) {
+                            show("You're up to date", null,
+                                    "Google Play", R.drawable.update_ic_play, this::openPlay,
+                                    "Close", this::finish);
+                            // A way to read more, as GitHub is: outlined.
+                            filled(primaryButton, false);
+                        } else {
+                            show("You're up to date", null,
+                                    "GitHub", R.drawable.update_ic_github, () -> {
+                                        browse(pageOf(installedVersion()));
+                                    },
+                                    "Close", this::finish);
+                        }
+                    });
+                    return;
+                }
+                // On Google Play, from the update bar, a check or a notification alike: Play
+                // installs it, after its review, so it may come there a little after GitHub.
+                if (PLAY) {
+                    runWhileShowing(() -> {
+                        show("Update available", "Version " + release.version + " is out. Google Play "
+                                        + "updates the app: if it doesn't offer it yet, it will within a day or two.",
+                                "Update on Google Play", R.drawable.update_ic_play, this::openPlay,
+                                "Not now", this::finish);
                     });
                     return;
                 }
@@ -462,7 +519,8 @@ public class UpdateActivity extends AppCompatActivity {
             sha256 = json.getString("sha256");
         }
         Release release = new Release(version, json.getString("apk"), json.optLong("size", -1), sha256);
-        if (!release.apkUrl.startsWith(RELEASES)) {
+        // Google Play's build never downloads it, so needn't check where it's from.
+        if (!PLAY && !release.apkUrl.startsWith(RELEASES)) {
             throw new Problem("The update isn't on uwuFix's GitHub page, so it wasn't downloaded.");
         }
         return release;
@@ -686,6 +744,7 @@ public class UpdateActivity extends AppCompatActivity {
         contentLayout = findViewById(R.id.update_content);
         releasesLayout = findViewById(R.id.update_releases);
         subtitleView.setText("uwuFix · v" + installedVersion());
+        buildNotifySetting();
 
         // The buttons over the bottom of the page, the changelog fading out under them, and the
         // page scrolling far enough for its end to come up above them.
@@ -859,6 +918,165 @@ public class UpdateActivity extends AppCompatActivity {
             shape.setStroke(width, stroke);
         }
         return shape;
+    }
+
+    // The app's page in the Play Store app, or on Google Play's site without it.
+    private void openPlay() {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + getPackageName()))
+                    .setPackage(PLAY_STORE));
+        } catch (ActivityNotFoundException exception) {
+            browse("https://play.google.com/store/apps/details?id=" + getPackageName());
+        }
+    }
+
+    // ---------- "Notify me about new versions" ----------
+
+    // The card and its switch, if this copy can tell you (NewVersions.available): what it does,
+    // which differs by build, and the switch turning the setting on or off.
+    private void buildNotifySetting() {
+        View card = findViewById(R.id.update_notify);
+        if (!NewVersions.available(this)) {
+            card.setVisibility(View.GONE);
+            return;
+        }
+        card.setVisibility(View.VISIBLE);
+        notifySwitch = findViewById(R.id.update_notify_switch);
+        notifyProblem = findViewById(R.id.update_notify_problem);
+        TextView text = findViewById(R.id.update_notify_text);
+        if (PLAY) {
+            text.setText("Checks GitHub once a day. Google Play may offer it a day or two later.");
+        } else {
+            text.setText("The moment a new version is out on GitHub.");
+        }
+        View tile = findViewById(R.id.update_notify_tile);
+        tile.setBackground(rounded(color(com.google.android.material.R.attr.colorSecondaryContainer), dpToPixels(12)));
+        ImageView icon = findViewById(R.id.update_notify_icon);
+        icon.setImageTintList(ColorStateList.valueOf(color(com.google.android.material.R.attr.colorOnSecondaryContainer)));
+        // The whole row toggles it, as a Material list item with a switch does.
+        findViewById(R.id.update_notify_row).setOnClickListener((view) -> {
+            if (notifySwitch.isEnabled()) {
+                notifySwitch.toggle();
+            }
+        });
+        notifySwitch.setOnCheckedChangeListener((button, checked) -> {
+            if (!settingSwitch) {
+                turnNotify(checked);
+            }
+        });
+        showNotifySetting();
+    }
+
+    // The switch as the setting is, with a word if it's on but Android won't show notifications.
+    private void showNotifySetting() {
+        if (notifySwitch == null || !notifySwitch.isEnabled()) {
+            return;
+        }
+        boolean on = NewVersions.isOn(this);
+        setNotifySwitch(on);
+        if (on && !Notifications.allowed(this)) {
+            notifyProblem(blockedMessage(), true);
+        } else {
+            notifyProblem(null, false);
+        }
+    }
+
+    private void setNotifySwitch(boolean on) {
+        settingSwitch = true;
+        notifySwitch.setChecked(on);
+        settingSwitch = false;
+    }
+
+    // Turning it on asks for the permission first, on Android 13 and later.
+    private void turnNotify(boolean on) {
+        notifyProblem(null, false);
+        if (on && !Notifications.allowed(this)) {
+            boolean canAsk = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                    && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+                    != PackageManager.PERMISSION_GRANTED;
+            if (canAsk) {
+                notifySwitch.setEnabled(false);
+                ActivityCompat.requestPermissions(this, new String[] {Manifest.permission.POST_NOTIFICATIONS}, ASK_NOTIFICATIONS);
+                return;
+            }
+            // Off for the app in Android's settings: only there can it be turned on.
+            setNotifySwitch(false);
+            notifyProblem(blockedMessage(), true);
+            return;
+        }
+        saveNotify(on);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode != ASK_NOTIFICATIONS || notifySwitch == null) {
+            return;
+        }
+        notifySwitch.setEnabled(true);
+        if (Notifications.allowed(this)) {
+            saveNotify(true);
+        } else {
+            // Refused: once refused for good, Android won't ask again, so its settings it is.
+            setNotifySwitch(false);
+            notifyProblem(blockedMessage(), true);
+        }
+    }
+
+    // The setting itself, the switch held still until it's done (Firebase answers on GitHub's).
+    private void saveNotify(boolean on) {
+        notifySwitch.setEnabled(false);
+        NewVersions.set(this, on, (problem) -> {
+            runWhileShowing(() -> {
+                notifySwitch.setEnabled(true);
+                if (problem != null) {
+                    setNotifySwitch(!on);
+                    notifyProblem(problem, false);
+                } else if (on) {
+                    Toast.makeText(this, "You'll be told when a new version is out.", Toast.LENGTH_SHORT).show();
+                }
+            });
+        });
+    }
+
+    private static String blockedMessage() {
+        return "Notifications are off for uwuFix in Android's settings. Tap here to turn them on, then come back.";
+    }
+
+    // A problem under the switch, or none; toSettings makes it a tap to the app's notification settings.
+    private void notifyProblem(String message, boolean toSettings) {
+        if (notifyProblem == null) {
+            return;
+        }
+        if (message == null) {
+            notifyProblem.setVisibility(View.GONE);
+            notifyProblem.setOnClickListener(null);
+            return;
+        }
+        notifyProblem.setVisibility(View.VISIBLE);
+        notifyProblem.setText(message);
+        if (toSettings) {
+            notifyProblem.setOnClickListener((view) -> {
+                openNotificationSettings();
+            });
+        } else {
+            notifyProblem.setOnClickListener(null);
+            notifyProblem.setClickable(false);
+        }
+    }
+
+    private void openNotificationSettings() {
+        Intent intent;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            intent = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName());
+        } else {
+            intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", getPackageName(), null));
+        }
+        try {
+            startActivity(intent);
+        } catch (ActivityNotFoundException exception) {
+            startActivity(new Intent(Settings.ACTION_SETTINGS));
+        }
     }
 
     private void browse(String url) {

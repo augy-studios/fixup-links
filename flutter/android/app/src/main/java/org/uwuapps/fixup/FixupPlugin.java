@@ -9,14 +9,16 @@
  *   paste()                   { text }: the clipboard (Android 10 and later only let the app in
  *                             front read it, which it is whenever Paste can be pressed)
  *   open({ url })             a link in whatever app opens it (the browser, or X for fixupx.com)
- *   update({ check, version })  the updates page (UpdateActivity): check, the Edge Tray's "Check
- *                             for app updates", looks first and asks before downloading
+ *   update({ check, version })  the updates page (UpdateActivity): check, the Edge Tray's
+ *                             Updates, looks first and asks before downloading. On Google Play
+ *                             its Update opens the Play Store instead
  *   finish({ text })          the quick screen's Replace or Done: the text back to the app that
  *                             asked, when it can take it, then closes (FixActivity.finishWith)
  *   background()              to the background, for Back pressed twice on the home page
  *   topics()                  { releases, news }: which notifications you've turned on
  *   setTopic({ topic, on })   turns "releases" (new versions) or "news" on or off, as an FCM topic
- *                             subscription, so the server needs no list of phones
+ *                             subscription, so the server needs no list of phones. On Google
+ *                             Play, "releases" is a daily check of GitHub instead (NewVersions)
  *   openSettings({ what })    the app's notification settings ("notifications") or its page in
  *                             Android's settings ("app")
  *
@@ -77,16 +79,11 @@ public class FixupPlugin extends Plugin {
         }
     }
 
-    /** Whether this build updates itself: GitHub's APK does, Google Play's doesn't (its manifest,
-     * src/play/AndroidManifest.xml, has no UpdateActivity). */
-    static boolean canUpdate() {
-        return !BuildConfig.PLAY;
-    }
-
     /**
      * What this app is and can do, for the Dart side: its version, the features it offers (the
-     * updater only outside Google Play, notifications only with Firebase set up), the quick
-     * screen's state, and the phone's Android version and model for bug reports.
+     * updates page on both builds, though only GitHub's APK installs from it; notifications from
+     * the server only with Firebase set up), the quick screen's state, and the phone's Android
+     * version and model for bug reports.
      */
     @PluginMethod
     public void info(PluginCall call) {
@@ -107,13 +104,17 @@ public class FixupPlugin extends Plugin {
         features.put("paste");
         features.put("open");
         features.put("background");
-        if (canUpdate()) {
-            features.put("update"); // UpdateActivity, for the update bar
-            features.put("checkupdate"); // UpdateActivity's check, for the Edge Tray
-        }
+        // UpdateActivity: on Google Play too (1.2.1), where its Update opens the Play Store.
+        features.put("update"); // for the update bar
+        features.put("checkupdate"); // its check, for the Edge Tray's Updates
         // Firebase is set up for this build (google-services.json): notifications can come.
         if (firebaseReady(getContext())) {
             features.put("push");
+        }
+        // "New versions of the app" (NewVersions): from the server, or on Google Play from a
+        // daily check of GitHub (1.2.1).
+        if (NewVersions.available(getContext())) {
+            features.put("releases");
         }
         result.put("features", features);
         result.put("quick", quickOf(getActivity()));
@@ -232,10 +233,6 @@ public class FixupPlugin extends Plugin {
 
     @PluginMethod
     public void update(PluginCall call) {
-        if (!canUpdate()) {
-            call.reject("Google Play updates this app.", "unavailable");
-            return;
-        }
         UpdateActivity.start(getActivity(), Boolean.TRUE.equals(call.getBoolean("check", false)), call.getString("version"));
         call.resolve();
     }
@@ -270,14 +267,14 @@ public class FixupPlugin extends Plugin {
     public void topics(PluginCall call) {
         SharedPreferences preferences = getContext().getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE);
         JSObject result = new JSObject();
-        result.put("releases", preferences.getBoolean("topic.releases", false));
+        result.put("releases", NewVersions.isOn(getContext()));
         result.put("news", preferences.getBoolean("topic.news", false));
         call.resolve(result);
     }
 
     /**
-     * Joins or leaves one of the FCM topics ("releases" or "news"), and once Firebase confirms,
-     * remembers the choice for topics(). Rejected when Firebase isn't set up or can't be reached.
+     * Turns "releases" (through NewVersions, shared with the updates page's switch) or "news" on
+     * or off, and once that's done remembers the choice for topics(). Rejected when it can't be.
      */
     @PluginMethod
     public void setTopic(PluginCall call) {
@@ -287,8 +284,48 @@ public class FixupPlugin extends Plugin {
             call.reject("Unknown topic");
             return;
         }
-        if (!firebaseReady(getContext())) {
-            call.reject("This copy of the app can't get notifications yet.", "unavailable");
+        Done answer = (problem) -> {
+            if (problem != null) {
+                call.reject(problem, problemCode(problem));
+                return;
+            }
+            JSObject result = new JSObject();
+            result.put("topic", topic);
+            result.put("on", on);
+            call.resolve(result);
+        };
+        if ("releases".equals(topic)) {
+            NewVersions.set(getContext(), on, answer::done);
+            return;
+        }
+        subscribe(getContext(), topic, on, (problem) -> {
+            if (problem == null) {
+                getContext().getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit()
+                        .putBoolean("topic." + topic, on).apply();
+            }
+            answer.done(problem);
+        });
+    }
+
+    /** setTopic's answer: null once it's done, or why it couldn't be. */
+    interface Done {
+        void done(String problem);
+    }
+
+    private static final String NO_FIREBASE = "This copy of the app can't get notifications yet.";
+    private static final String OFFLINE = "Couldn't reach Firebase. Check you're online, then try again.";
+
+    private static String problemCode(String problem) {
+        if (NO_FIREBASE.equals(problem)) {
+            return "unavailable";
+        }
+        return "offline";
+    }
+
+    /** Joins or leaves the FCM topic fixup-<topic>, answering null once Firebase confirms. */
+    static void subscribe(Context context, String topic, boolean on, Done done) {
+        if (!firebaseReady(context)) {
+            done.done(NO_FIREBASE);
             return;
         }
         FirebaseMessaging messaging = FirebaseMessaging.getInstance();
@@ -300,16 +337,11 @@ public class FixupPlugin extends Plugin {
             subscriptionChange = messaging.unsubscribeFromTopic(TOPIC_PREFIX + topic);
         }
         subscriptionChange.addOnCompleteListener((task) -> {
-            if (!task.isSuccessful()) {
-                call.reject("Couldn't reach Firebase. Check you're online, then try again.", "offline");
-                return;
+            if (task.isSuccessful()) {
+                done.done(null);
+            } else {
+                done.done(OFFLINE);
             }
-            getContext().getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit()
-                    .putBoolean("topic." + topic, on).apply();
-            JSObject result = new JSObject();
-            result.put("topic", topic);
-            result.put("on", on);
-            call.resolve(result);
         });
     }
 

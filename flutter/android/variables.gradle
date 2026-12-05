@@ -9,4 +9,7 @@ ext {
     // Notifications from the server (PushNotificationsPlugin, MessagingService) and FixupPlugin's
     // "releases" and "news" topics.
     firebaseMessagingVersion = '25.0.1'
+    // The Google Play build's daily check for a new version on GitHub (ReleaseCheckWorker), as
+    // sgbus-timings' PlayUpdateWorker. GitHub's APK hears from the server's push instead.
+    workVersion = '2.11.2'
 }

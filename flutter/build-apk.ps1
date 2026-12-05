@@ -6,8 +6,9 @@
 # From 1.1.0 the app is Flutter (lib/, android/). The version is pubspec.yaml's.
 #
 # The APK (uwufix-<version>.apk) is for ARM phones, 32 and 64 bit, in one file, as the app's updater
-# fetches the one file. The bundle (uwufix-<version>.aab) is the same app without its updater, as
-# Play updates it (android/app/src/play/AndroidManifest.xml, --dart-define=FIXUP_PLAY=true).
+# fetches the one file. The bundle (uwufix-<version>.aab) is the same app without its installer, as
+# Play updates it: its updates page sends you to the Play Store (android/app/src/play/
+# AndroidManifest.xml, --dart-define=FIXUP_PLAY=true).
 #
 # Both are made small and obfuscated the way Google Play measures it:
 #   - R8 shrinks, optimises and renames the Java and its libraries (android/app/build.gradle,
@@ -21,7 +22,7 @@
 #
 # Each build is checked before it's copied out: signed with the app's key (the one
 # main-site/.well-known/assetlinks.json names, so phones can update to it and the site's links open
-# in it), with no advertising ID, and the bundle with no updater.
+# in it), with no advertising ID, and the bundle with no installer.
 #
 # Needs Flutter on the PATH (or FLUTTER_ROOT), a JDK 21 or later and the Android SDK. It finds the
 # JDK and SDK in JAVA_HOME and ANDROID_HOME if they're set, or else the newest JDK under Program
@@ -235,8 +236,9 @@ if ($Aab) {
     } finally {
         $zip.Dispose()
     }
-    if ($manifest -match 'REQUEST_INSTALL_PACKAGES|UpdateActivity') {
-        throw 'The bundle still has the updater in its manifest.'
+    # The updates page stays (its Update opens the Play Store); the installer mustn't.
+    if ($manifest -match 'REQUEST_INSTALL_PACKAGES|InstallStatus') {
+        throw 'The bundle still has the installer in its manifest.'
     }
     if ($manifest -match 'permission.AD_ID') {
         throw 'The bundle asks for the advertising ID.'

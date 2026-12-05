@@ -10,7 +10,8 @@
 //
 // On Android, Update opens the updates page (UpdateActivity): its own wavy bars while it checks and
 // downloads, and every release's notes. On the desktop, the desktop's updater (lib/desktop/
-// updater.dart) downloads it here. The Google Play build has neither: Play updates it.
+// updater.dart) downloads it here. The Google Play build has the bar and the page too (1.2.1), but
+// the page's Update opens the Play Store, as Play updates it.
 //
 // Looked up as the app opens, and again on coming back to it after six hours, as the app stays
 // open for days. Not now lasts while the app is open.
@@ -56,7 +57,8 @@ class AppUpdate extends ChangeNotifier with WidgetsBindingObserver {
   int _checkedAt = 0;
   Timer? _hideTimer;
 
-  /// Whether this build updates itself at all: GitHub's Android APK and the desktop apps.
+  /// Whether this build has the update bar: the desktop apps, and Android's (GitHub's APK and
+  /// Google Play's, whose updates page sends you to the Play Store).
   static bool get supported {
     return desktop != null || Native.has('update');
   }

@@ -4,8 +4,9 @@ plugins {
     id "dev.flutter.flutter-gradle-plugin"
 }
 
-// A Google Play build (build-apk.ps1 -Aab, which passes fixupPlay): no updater of its own, as Play
-// updates the app and doesn't allow one (src/play/AndroidManifest.xml, BuildConfig.PLAY).
+// A Google Play build (build-apk.ps1 -Aab, which passes fixupPlay): the same updates page, but no
+// downloader or installer, as Play updates the app and doesn't allow one: its Update opens the
+// Play Store (src/play/AndroidManifest.xml, BuildConfig.PLAY).
 def play = project.hasProperty("fixupPlay")
 def playFlag
 if (play) {
@@ -97,6 +98,7 @@ dependencies {
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation "com.google.android.material:material:$materialVersion"
     implementation "com.google.firebase:firebase-messaging:$firebaseMessagingVersion"
+    implementation "androidx.work:work-runtime:$workVersion"
 }
 
 // Firebase is set up for this build: the server can push to it (FIREBASE-SETUP.md). Without

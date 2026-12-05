@@ -43,9 +43,9 @@ period.
 | | GitHub APK | Google Play AAB |
 |---|---|---|
 | File | `release/1.1.0/uwufix-1.1.0.apk` | `release/1.1.0/uwufix-1.1.0.aab` |
-| Updates | Its own updater (`UpdateActivity`), the update bar, the updates page | Play updates it. No updater, no update bar, no **Check for app updates** |
+| Updates | Its own updater (`UpdateActivity`), the update bar, the updates page | Play updates it. The same update bar and updates page (1.2.1), but **Update on Google Play** opens the Play Store: nothing is downloaded or installed |
 | `REQUEST_INSTALL_PACKAGES` | Yes, for its updater | Removed (`android/app/src/play/AndroidManifest.xml`), as Play refuses it in apps that aren't installers |
-| "New versions of the app" notification | Yes | No; **News from uwuFix** stays |
+| "New versions of the app" notification | Yes, pushed by the server the moment a release is published | Yes (1.2.1), from a daily check of GitHub's releases (`ReleaseCheckWorker`), as the push only goes to the APK |
 | Dart flag | | `--dart-define=FIXUP_PLAY=true` (`playBuild` in `lib/native/native_bridge.dart`) |
 
 Both are shrunk and obfuscated: R8 for the Java (`minifyEnabled`, `shrinkResources`), Dart's
@@ -227,7 +227,9 @@ Other answers:
    by email, and install from the link. Check:
    - With the GitHub APK 1.1.0 installed, the Play one installs over it, history kept (that's
      the shared key of section 3).
-   - There's no **Check for app updates** in the Edge Tray, and no update bar.
+   - The Edge Tray's **Updates** opens the updates page, and its button says **Google Play**
+     (or **Update on Google Play** when a newer version is on GitHub), never downloading.
+     **Notify me about new versions** on it turns on the daily check.
    - The bell's **News from uwuFix** works (`flutter/FIREBASE-SETUP.md`, step 7).
 2. **Closed testing.** Make a closed track, add 12 or more testers by email or a Google Group, and
    share the opt-in link: the UwU Apps Telegram channel is a good place to find them. They stay

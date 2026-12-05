@@ -54,5 +54,5 @@ link. No Markdown; Telegram shows it as it is.
 ## Writing Play's notes
 
 At most 500 characters per language, between `<en-GB>` and `</en-GB>` tags (one block per language
-the listing has). Only what the Play build has: it has no updater of its own, so nothing about
-updating.
+the listing has). Only what the Play build has: it has no installer of its own (its updates page
+sends you to the Play Store), so nothing about downloading updates from GitHub.

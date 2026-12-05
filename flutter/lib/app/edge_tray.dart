@@ -10,7 +10,7 @@
 //
 //   Telegram bot, Discord bot, Buy Augy a coffee
 //   ---
-//   Notifications (Android, when built with Firebase), Check for app updates (GitHub's APK),
+//   Notifications (Android), Updates (Android: the updates page, GitHub's APK and Google Play's),
 //   Report a bug, Show me around, Look
 import 'dart:async';
 import 'dart:math' as math;
@@ -176,12 +176,12 @@ class _EdgeTrayState extends State<EdgeTray> {
       }),
       // Separates the links from the app's own actions.
       Container(width: 24, height: 1, margin: const EdgeInsets.symmetric(vertical: 2), color: palette.ink.withValues(alpha: 0.25)),
-      if (Native.has('push'))
+      if (Native.has('push') || Native.has('releases'))
         buildButton(const Icon(Icons.notifications_none), 'Notifications', () {
           showNotifySheet(context);
         }),
       if (Native.has('checkupdate'))
-        buildButton(const Icon(Icons.download_outlined), 'Check for app updates', () {
+        buildButton(const Icon(Icons.system_update_outlined), 'Updates', () {
           AppUpdate.openPage();
         }),
       buildButton(const Icon(Icons.bug_report_outlined), 'Report a bug', openBugReport),

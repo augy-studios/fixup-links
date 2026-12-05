@@ -2,7 +2,9 @@
 // them in the WebView app: two switches, new versions of the app and news from uwuFix. Each is a
 // Firebase Cloud Messaging topic the phone joins (FixupPlugin.setTopic), so the server keeps no
 // list of phones: new versions are pushed by main-site/api/push/release.js the moment a release is
-// published, and news is sent from the Firebase console (flutter/FIREBASE-SETUP.md).
+// published, and news is sent from the Firebase console (flutter/FIREBASE-SETUP.md). On Google
+// Play, new versions come from a daily check of GitHub instead (ReleaseCheckWorker). The updates
+// page's "Notify me about new versions" is the same setting as this sheet's (NewVersions.java).
 //
 // Turning one on asks Android's notification permission first (Android 13 and later). Nothing is
 // asked until a switch is turned on. A push that comes while the app's open shows at the bottom
@@ -214,22 +216,27 @@ class _NotifySheetState extends State<_NotifySheet> with WidgetsBindingObserver 
           children: [
             Text('Notifications', style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 8),
-            // Google Play's build is updated by Play, so new versions aren't this app's to tell.
-            if (Native.has('update'))
+            // The same setting as the updates page's switch. Google Play's copy checks GitHub once
+            // a day (ReleaseCheckWorker), not the server's push.
+            if (Native.has('releases'))
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('New versions of the app'),
-                subtitle: const Text('When an update is ready to install'),
+                subtitle: Text(playBuild
+                    ? 'Checks GitHub once a day. Google Play may offer it a day or two later.'
+                    : 'When an update is ready to install'),
                 value: _enabled['releases']!,
                 onChanged: _onChangedFor('releases'),
               ),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('News from uwuFix'),
-              subtitle: const Text('Now and then: new sites it fixes, and other news'),
-              value: _enabled['news']!,
-              onChanged: _onChangedFor('news'),
-            ),
+            // News comes only from Firebase.
+            if (Native.has('push'))
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('News from uwuFix'),
+                subtitle: const Text('Now and then: new sites it fixes, and other news'),
+                value: _enabled['news']!,
+                onChanged: _onChangedFor('news'),
+              ),
             if (note != null) ...[const SizedBox(height: 8), Text(note, style: TextStyle(color: palette.error))],
             if (_showSettingsButton)
               Align(

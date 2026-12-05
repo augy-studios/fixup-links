@@ -35,6 +35,7 @@ public class MainActivity extends FlutterHost {
     protected void onCreate(Bundle savedInstanceState) {
         SplashScreen.installSplashScreen(this);
         Notifications.createChannels(this);
+        NewVersions.resume(this);
         DirectShare.publish(this);
         super.onCreate(savedInstanceState);
     }
@@ -54,9 +55,7 @@ public class MainActivity extends FlutterHost {
         // version up and asks before downloading it. The extras go, so the page doesn't open
         // again when Android recreates this screen.
         if ("release".equals(intent.getStringExtra("type"))) {
-            if (FixupPlugin.canUpdate()) {
-                UpdateActivity.check(this, intent.getStringExtra("version"));
-            }
+            UpdateActivity.check(this, intent.getStringExtra("version"));
             intent.removeExtra("type");
             intent.removeExtra("version");
             return;
